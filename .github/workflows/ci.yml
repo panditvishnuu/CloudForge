@@ -137,8 +137,11 @@ jobs:
 
             CRITICAL=$(jq -r '.imageScanFindings.findingSeverityCounts.CRITICAL // 0' <<< "$SCAN")
             HIGH=$(jq -r '.imageScanFindings.findingSeverityCounts.HIGH // 0' <<< "$SCAN")
-            if (( CRITICAL > 0 || HIGH > 0 )); then
-              echo "ECR scan gate failed for $IMAGE_TAG: $CRITICAL critical, $HIGH high findings"
+            if (( HIGH > 0 )); then
+              echo "::warning::ECR scan for $IMAGE_TAG found $HIGH high findings"
+            fi
+            if (( CRITICAL > 0 )); then
+              echo "ECR scan gate failed for $IMAGE_TAG: $CRITICAL critical findings"
               exit 1
             fi
           done

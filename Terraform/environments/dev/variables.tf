@@ -73,6 +73,12 @@ variable "ecr_repository_name" {
   default     = "cloudforge/cloudforge-ecr"
 }
 
+variable "create_github_oidc_provider" {
+  type        = bool
+  description = "Create the GitHub Actions OIDC provider when it does not already exist in the AWS account"
+  default     = false
+}
+
 variable "cluster_endpoint_public_access_cidrs" {
   type        = list(string)
   description = "Trusted CIDR blocks allowed to access the public Kubernetes API endpoint"

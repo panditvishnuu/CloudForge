@@ -118,6 +118,68 @@ data "aws_partition" "current" {}
 
 data "aws_region" "current" {}
 
+resource "aws_iam_openid_connect_provider" "github" {
+  count          = var.create_github_oidc_provider ? 1 : 0
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+  tags           = local.tags
+}
+
+data "aws_iam_policy_document" "github_actions_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:panditvishnuu/terraform-aws-eks-gitops-platform:ref:refs/heads/master"]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_actions" {
+  name               = "${local.name}-github-actions"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_trust.json
+  tags               = local.tags
+}
+
+data "aws_iam_policy_document" "github_actions_ecr" {
+  statement {
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:CompleteLayerUpload",
+      "ecr:DescribeImageScanFindings",
+      "ecr:InitiateLayerUpload",
+      "ecr:PutImage",
+      "ecr:UploadLayerPart"
+    ]
+    resources = [aws_ecr_repository.cloudforge.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "github_actions_ecr" {
+  name   = "${local.name}-github-actions-ecr"
+  role   = aws_iam_role.github_actions.id
+  policy = data.aws_iam_policy_document.github_actions_ecr.json
+}
+
 data "aws_iam_policy_document" "pod_identity_trust" {
   statement {
     effect  = "Allow"
@@ -191,7 +253,10 @@ resource "aws_eks_addon" "vpc_cni" {
   addon_name                  = "vpc-cni"
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "PRESERVE"
-  tags                        = local.tags
+  configuration_values = jsonencode({
+    enableNetworkPolicy = "true"
+  })
+  tags = local.tags
 }
 
 resource "aws_eks_addon" "coredns" {
@@ -224,6 +289,7 @@ resource "aws_eks_addon" "ebs_csi" {
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "PRESERVE"
   tags                        = local.tags
+  depends_on                  = [aws_eks_pod_identity_association.ebs_csi]
 }
 
 resource "aws_eks_pod_identity_association" "external_secrets" {
@@ -243,7 +309,6 @@ resource "aws_eks_pod_identity_association" "ebs_csi" {
 
   depends_on = [
     aws_eks_addon.pod_identity_agent,
-    aws_eks_addon.ebs_csi,
     aws_iam_role_policy_attachment.ebs_csi
   ]
 }

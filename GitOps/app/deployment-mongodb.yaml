@@ -66,13 +66,10 @@ spec:
                   mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok'
             failureThreshold: 30
             periodSeconds: 10
+            timeoutSeconds: 18
           livenessProbe:
-            exec:
-              command:
-                - sh
-                - -ec
-                - >-
-                  mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok'
+            tcpSocket:
+              port: 27017
             periodSeconds: 20
           readinessProbe:
             exec:
@@ -82,6 +79,7 @@ spec:
                 - >-
                   mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok'
             periodSeconds: 10
+            timeoutSeconds: 18
           resources:
             requests:
               cpu: 250m
