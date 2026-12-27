@@ -5,8 +5,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   validate-terraform:
@@ -47,7 +46,7 @@ jobs:
         run: npm run build
 
   check-server:
-    name: Check backend JavaScript syntax
+    name: Test backend
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -64,9 +63,9 @@ jobs:
         working-directory: Application/server
         run: npm ci
 
-      - name: Check JavaScript syntax
+      - name: Run backend tests
         working-directory: Application/server
-        run: find src -type f -name '*.js' -exec node --check {} \;
+        run: npm test
 
   build-and-push:
     name: Build and push images to ECR
@@ -84,22 +83,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Debug OIDC claims
-        run: |
-          TOKEN=$(curl -sS \
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
-          PAYLOAD=$(echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+')
-          while [ $(( ${#PAYLOAD} % 4 )) -ne 0 ]; do PAYLOAD="${PAYLOAD}="; done
-          echo "$PAYLOAD" | base64 -d | jq '{iss, aud, sub}'
-
-      - name: Debug role ARN
-        env:
-          ROLE: ${{ secrets.AWS_ROLE_ARN }}
-        run: |
-          echo "length: ${#ROLE}"
-          echo "$ROLE" | sed 's/./& /g'
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -132,6 +115,33 @@ jobs:
             --tag "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" \
             Application
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+      - name: Gate deployment on ECR image scans
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          for IMAGE_TAG in "client-${GITHUB_SHA}" "server-${GITHUB_SHA}"; do
+            aws ecr wait image-scan-complete \
+              --repository-name "$ECR_REPOSITORY" \
+              --image-id "imageTag=$IMAGE_TAG"
+
+            SCAN=$(aws ecr describe-image-scan-findings \
+              --repository-name "$ECR_REPOSITORY" \
+              --image-id "imageTag=$IMAGE_TAG" \
+              --output json)
+            STATUS=$(jq -r '.imageScanStatus.status // "UNKNOWN"' <<< "$SCAN")
+            if [[ "$STATUS" != "COMPLETE" ]]; then
+              echo "ECR scan for $IMAGE_TAG finished with status $STATUS"
+              exit 1
+            fi
+
+            CRITICAL=$(jq -r '.imageScanFindings.findingSeverityCounts.CRITICAL // 0' <<< "$SCAN")
+            HIGH=$(jq -r '.imageScanFindings.findingSeverityCounts.HIGH // 0' <<< "$SCAN")
+            if (( CRITICAL > 0 || HIGH > 0 )); then
+              echo "ECR scan gate failed for $IMAGE_TAG: $CRITICAL critical, $HIGH high findings"
+              exit 1
+            fi
+          done
 
       - name: Set up Kustomize
         uses: imranismail/setup-kustomize@v2

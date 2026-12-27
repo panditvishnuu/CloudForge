@@ -5,7 +5,10 @@ resources:
   - namespace.yaml
   - deployment-backend.yaml
   - deployment-frontend.yaml
-  - deployment-mongodb.yaml
+  - mongodb.yaml
+  - storageclass.yaml
+  - external-secrets.yaml
+  - network-policies.yaml
   - server-service.yaml
   - client-service.yaml
   - ingress.yaml

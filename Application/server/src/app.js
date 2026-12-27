@@ -66,6 +66,15 @@ export function createApp() {
     });
   });
 
+  app.get('/api/health/live', (req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.get('/api/health/ready', (req, res) => {
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ ok: ready });
+  });
+
   // local-disk fallback provider serves files from here; Cloudinary serves its own
   if (!usingCloudinary) {
     app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', index: false }));

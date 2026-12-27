@@ -1,0 +1,35 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cloudforge-platform
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: cloudforge-platform
+      rules:
+        - alert: RelayBackendUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="relay",deployment="relay-server"} < 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Relay backend has no available replicas
+            description: The relay-server Deployment has had fewer than one available replica for five minutes.
+        - alert: RelayMongoDBUnavailable
+          expr: kube_statefulset_status_replicas_ready{namespace="relay",statefulset="relay-db"} < 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Relay MongoDB has no ready replicas
+            description: The relay-db StatefulSet has had no ready replicas for five minutes.
+        - alert: RelayMongoDBStorageLow
+          expr: kubelet_volume_stats_available_bytes{namespace="relay",persistentvolumeclaim=~"mongo-data-relay-db-.*"} / kubelet_volume_stats_capacity_bytes{namespace="relay",persistentvolumeclaim=~"mongo-data-relay-db-.*"} < 0.15
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Relay MongoDB storage is almost full
+            description: Less than 15% of the MongoDB volume is available.

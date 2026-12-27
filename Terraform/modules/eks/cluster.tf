@@ -29,6 +29,8 @@ resource "aws_eks_cluster" "this" {
   tags                      = local.cluster_tags
 
   lifecycle {
+    prevent_destroy = true
+
     precondition {
       condition     = length(distinct(var.private_subnet_availability_zones)) == 2
       error_message = "The two EKS private subnets must be located in two distinct Availability Zones."
