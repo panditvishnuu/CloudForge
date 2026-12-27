@@ -10,10 +10,9 @@ resources:
   - ingress.yaml
 
 images:
-  - name: cloudforge-server
-    newName: 240783391682.dkr.ecr.ap-south-1.amazonaws.com/cloudforge/cloudforge-ecr
-    newTag: server-initial
-
-  - name: cloudforge-client
-    newName: 240783391682.dkr.ecr.ap-south-1.amazonaws.com/cloudforge/cloudforge-ecr
-    newTag: client-initial
+- name: cloudforge-client
+  newName: 240783391682.dkr.ecr.ap-south-1.amazonaws.com/cloudforge/cloudforge-ecr
+  newTag: client-29eeb42a0b173428977e59158541d8b782f20dc0
+- name: cloudforge-server
+  newName: 240783391682.dkr.ecr.ap-south-1.amazonaws.com/cloudforge/cloudforge-ecr
+  newTag: server-29eeb42a0b173428977e59158541d8b782f20dc0
