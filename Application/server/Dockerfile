@@ -13,7 +13,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-RUN apk add --no-cache dumb-init
+RUN apk upgrade --no-cache && apk add --no-cache dumb-init
 
 COPY --from=deps /app/server/node_modules ./server/node_modules
 COPY server/ ./server/
