@@ -122,28 +122,41 @@ jobs:
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
+          gate_failed=0
           for IMAGE_TAG in "client-${GITHUB_SHA}" "server-${GITHUB_SHA}"; do
+            scan_completed=false
             for ATTEMPT in {1..5}; do
               if aws ecr wait image-scan-complete \
                 --repository-name "$ECR_REPOSITORY" \
                 --image-id "imageTag=$IMAGE_TAG"; then
+                scan_completed=true
                 break
               fi
               if (( ATTEMPT == 5 )); then
                 echo "ECR scan for $IMAGE_TAG failed after $ATTEMPT attempts"
-                exit 1
+              else
+                sleep 15
               fi
-              sleep 15
             done
 
-            SCAN=$(aws ecr describe-image-scan-findings \
+            if [[ "$scan_completed" != true ]]; then
+              gate_failed=1
+              continue
+            fi
+
+            if ! SCAN=$(aws ecr describe-image-scan-findings \
               --repository-name "$ECR_REPOSITORY" \
               --image-id "imageTag=$IMAGE_TAG" \
-              --output json)
+              --output json); then
+              echo "Unable to retrieve ECR scan findings for $IMAGE_TAG"
+              gate_failed=1
+              continue
+            fi
             STATUS=$(jq -r '.imageScanStatus.status // "UNKNOWN"' <<< "$SCAN")
             if [[ "$STATUS" != "COMPLETE" ]]; then
               echo "ECR scan for $IMAGE_TAG finished with status $STATUS"
-              exit 1
+              gate_failed=1
+              continue
             fi
 
             CRITICAL=$(jq -r '.imageScanFindings.findingSeverityCounts.CRITICAL // 0' <<< "$SCAN")
@@ -153,9 +166,20 @@ jobs:
             fi
             if (( CRITICAL > 0 )); then
               echo "ECR scan gate failed for $IMAGE_TAG: $CRITICAL critical findings"
-              exit 1
+              jq -r --arg image "$IMAGE_TAG" '
+                def package_attribute($key):
+                  ([.attributes[]? | select(.key == $key) | .value] | first) // "UNKNOWN";
+                .imageScanFindings.findings[]?
+                | select(.severity == "CRITICAL")
+                | "image=\($image) name=\(.name // "UNKNOWN") severity=\(.severity // "UNKNOWN") package_name=\(package_attribute("package_name")) package_version=\(package_attribute("package_version"))"
+              ' <<< "$SCAN"
+              gate_failed=1
             fi
           done
+
+          if (( gate_failed )); then
+            exit 1
+          fi
 
       - name: Set up Kustomize
         uses: imranismail/setup-kustomize@v2
