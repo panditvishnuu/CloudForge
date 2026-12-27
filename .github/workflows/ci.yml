@@ -100,6 +100,7 @@ jobs:
           IMAGE_TAG: client-${{ github.sha }}
         run: |
           docker build \
+            --provenance=false --sbom=false \
             --file Application/client/Dockerfile \
             --tag "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" \
             Application
@@ -111,6 +112,7 @@ jobs:
           IMAGE_TAG: server-${{ github.sha }}
         run: |
           docker build \
+            --provenance=false --sbom=false \
             --file Application/server/Dockerfile \
             --tag "$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" \
             Application
@@ -121,9 +123,18 @@ jobs:
           AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
           for IMAGE_TAG in "client-${GITHUB_SHA}" "server-${GITHUB_SHA}"; do
-            aws ecr wait image-scan-complete \
-              --repository-name "$ECR_REPOSITORY" \
-              --image-id "imageTag=$IMAGE_TAG"
+            for ATTEMPT in {1..5}; do
+              if aws ecr wait image-scan-complete \
+                --repository-name "$ECR_REPOSITORY" \
+                --image-id "imageTag=$IMAGE_TAG"; then
+                break
+              fi
+              if (( ATTEMPT == 5 )); then
+                echo "ECR scan for $IMAGE_TAG failed after $ATTEMPT attempts"
+                exit 1
+              fi
+              sleep 15
+            done
 
             SCAN=$(aws ecr describe-image-scan-findings \
               --repository-name "$ECR_REPOSITORY" \
