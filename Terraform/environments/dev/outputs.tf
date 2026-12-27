@@ -3,6 +3,11 @@ output "eks_cluster_name" {
   value       = module.eks.cluster_name
 }
 
+output "github_actions_role_arn" {
+  description = "IAM role ARN for GitHub Actions on the master branch"
+  value       = aws_iam_role.github_actions.arn
+}
+
 output "eks_cluster_endpoint" {
   description = "Kubernetes API server endpoint"
   value       = module.eks.cluster_endpoint

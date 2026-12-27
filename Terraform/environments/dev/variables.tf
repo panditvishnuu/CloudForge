@@ -67,6 +67,18 @@ variable "eks_node_role_arn" {
   description = "ARN of the existing worker-node IAM role with the required EKS worker policies attached"
 }
 
+variable "ecr_repository_name" {
+  type        = string
+  description = "Name of the existing ECR repository to import and manage"
+  default     = "cloudforge/cloudforge-ecr"
+}
+
+variable "create_github_oidc_provider" {
+  type        = bool
+  description = "Create the GitHub Actions OIDC provider when it does not already exist in the AWS account"
+  default     = false
+}
+
 variable "cluster_endpoint_public_access_cidrs" {
   type        = list(string)
   description = "Trusted CIDR blocks allowed to access the public Kubernetes API endpoint"

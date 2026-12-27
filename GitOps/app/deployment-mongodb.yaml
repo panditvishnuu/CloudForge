@@ -1,9 +1,24 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: v1
+kind: Service
 metadata:
   name: relay-db
   namespace: relay
 spec:
+  clusterIP: None
+  selector:
+    app: relay-db
+  ports:
+    - name: mongodb
+      port: 27017
+      targetPort: mongodb
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: relay-db
+  namespace: relay
+spec:
+  serviceName: relay-db
   replicas: 1
   selector:
     matchLabels:
@@ -13,8 +28,75 @@ spec:
       labels:
         app: relay-db
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-        - name: relay-db
-          image: mongo:latest
+        - name: mongodb
+          image: mongo:8.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: relay-db-auth
+                  key: username
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: relay-db-auth
+                  key: password
           ports:
-            - containerPort: 27017
+            - name: mongodb
+              containerPort: 27017
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - >-
+                  mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok'
+            failureThreshold: 30
+            periodSeconds: 10
+            timeoutSeconds: 18
+          livenessProbe:
+            tcpSocket:
+              port: 27017
+            periodSeconds: 20
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - >-
+                  mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok'
+            periodSeconds: 10
+            timeoutSeconds: 18
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: mongo-data
+              mountPath: /data/db
+  volumeClaimTemplates:
+    - metadata:
+        name: mongo-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: gp3-encrypted
+        resources:
+          requests:
+            storage: 20Gi

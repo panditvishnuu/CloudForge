@@ -2,13 +2,15 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-- deployment-backend.yaml
-- deployment-frontend.yaml
-- deployment-mongodb.yaml
-- server-service.yaml
-- client-service.yaml
-- ingress.yaml
-
+  - deployment-backend.yaml
+  - deployment-frontend.yaml
+  - deployment-mongodb.yaml
+  - external-secrets.yaml
+  - storageclass.yaml
+  - network-policies.yaml
+  - server-service.yaml
+  - client-service.yaml
+  - ingress.yaml
 
 images:
 - name: cloudforge-client
