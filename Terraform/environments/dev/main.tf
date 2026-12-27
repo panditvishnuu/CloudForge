@@ -41,12 +41,3 @@ module "eks" {
   cluster_endpoint_public_access_cidrs = var.cluster_endpoint_public_access_cidrs
   tags                                 = var.tags
 }
-
-module "platform" {
-  source = "../../modules/platform"
-
-  project_name        = var.project_name
-  environment         = var.environment
-  cluster_name        = module.eks.cluster_name
-  tags                = var.tags
-}
