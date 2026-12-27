@@ -2,20 +2,20 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - deployment-backend.yaml
-  - deployment-frontend.yaml
-  - deployment-mongodb.yaml
-  - external-secrets.yaml
-  - storageclass.yaml
-  - network-policies.yaml
-  - server-service.yaml
-  - client-service.yaml
-  - ingress.yaml
+- deployment-backend.yaml
+- deployment-frontend.yaml
+- deployment-mongodb.yaml
+- external-secrets.yaml
+- storageclass.yaml
+- network-policies.yaml
+- server-service.yaml
+- client-service.yaml
+- ingress.yaml
 
 images:
 - name: cloudforge-client
   newName: 240783391682.dkr.ecr.ap-south-1.amazonaws.com/cloudforge/cloudforge-ecr
-  newTag: client-614e24dee567a8ddb12be5810e2d5b95bc14eeb8
+  newTag: client-eee284908a7df429d6681911135cc20fa9e1f891
 - name: cloudforge-server
   newName: 240783391682.dkr.ecr.ap-south-1.amazonaws.com/cloudforge/cloudforge-ecr
-  newTag: server-614e24dee567a8ddb12be5810e2d5b95bc14eeb8
+  newTag: server-eee284908a7df429d6681911135cc20fa9e1f891
