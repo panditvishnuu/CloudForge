@@ -5,7 +5,7 @@ CloudForge is a chat application deployed to Amazon EKS with Terraform-managed A
 ## Repository layout
 
 - `Application/client` and `Application/server`: web client and API.
-- `GitOps/app`: application workloads, MongoDB, secrets, network policies, and storage.
+- `GitOps/app`: application workloads and MongoDB.
 - `GitOps/argocd`: Argo CD bootstrap and child applications.
 - `GitOps/monitoring`: kube-prometheus-stack values, alert rules, and Grafana dashboard.
 - `Terraform`: VPC, EKS, IAM, ECR, Secrets Manager, and EKS add-ons.
@@ -39,7 +39,7 @@ Terraform creates the Secrets Manager secret containers `cloudforge/dev/relay` a
 
 Use strong, generated passwords and URL-encode MongoDB credentials in `MONGO_URI`. The External Secrets controller receives access only to these two secret ARNs through EKS Pod Identity. Do not commit secret values to Git.
 
-MongoDB uses a retained, encrypted gp3 EBS volume. The EBS CSI managed add-on and its Pod Identity role are provisioned by Terraform.
+Provision the `relay` namespace, `relay-secrets` and `relay-db-auth` Kubernetes Secrets, a `cloudforge-aws-secrets` ClusterSecretStore for monitoring, and the `gp3-encrypted` StorageClass separately; this repository does not create them. Configure the StorageClass for encrypted gp3 volumes and retention as needed. The EBS CSI managed add-on and its Pod Identity role are provisioned by Terraform. Network policies are not included.
 
 ## Terraform
 
