@@ -143,7 +143,7 @@ data "aws_iam_policy_document" "github_actions_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:panditvishnuu/terraform-aws-eks-gitops-platform:ref:refs/heads/master"]
+      values   = ["repo:panditvishnuu@131610734/terraform-aws-eks-gitops-platform@1411406093:ref:refs/heads/master"]
     }
   }
 }
