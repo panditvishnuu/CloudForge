@@ -1,70 +1,63 @@
-# CloudForge
+<h1 align="center">CloudForge</h1>
 
-CloudForge is a chat application deployed to Amazon EKS with Terraform-managed AWS infrastructure and Argo CD GitOps.
+<p align="center"><strong>Automated AWS EKS Infrastructure &amp; GitOps Platform</strong></p>
 
-## Repository layout
+CloudForge is an end-to-end DevOps platform built to automate infrastructure provisioning, container builds, security scanning, GitOps deployments, and monitoring on AWS EKS. I used **Relay**, a real-time chat application, to demonstrate how a code change travels from GitHub to a running Kubernetes workload without manually deploying it.
 
-- `Application/client` and `Application/server`: web client and API.
-- `GitOps/app`: application workloads, MongoDB, External Secrets, storage, and network policies.
-- `GitOps/argocd`: Argo CD bootstrap and child applications.
-- `GitOps/monitoring`: kube-prometheus-stack values, alert rules, and Grafana dashboard.
-- `Terraform`: VPC, EKS, IAM, ECR, Secrets Manager, and EKS add-ons.
-- `k6`: staged HTTP load test.
+## Architecture
 
-## Prerequisites
-
-- Node.js 22 and npm.
-- Terraform 1.5 or later and AWS credentials for the configured account.
-- An EKS cluster, AWS Load Balancer / ingress setup, and Argo CD installed.
-- `kubectl`, `kustomize`, `helm`, and k6 for deployment validation and load testing.
-
-## Backend
-
-```powershell
-cd Application/server
-npm ci
-npm test
+```mermaid
+flowchart TD
+    A["GitHub → GitHub Actions · Build & Test"] --> C["ECR · Push & Scan Images"]
+    C -->|No critical findings| D["GitOps · Update Image Tags"]
+    C -->|Critical findings| X["Block Deployment"]
+    D --> F["Argo CD → EKS · Relay"]
+    T["Terraform · VPC, IAM & EKS"] --> F
+    S["AWS Secrets Manager → External Secrets"] --> F
+    F --> P["Prometheus"]
+    P --> G["Grafana"]
+    P --> H["Alertmanager → Slack"]
 ```
 
-The API exposes `/api/health/live` for liveness and `/api/health/ready` for readiness. Readiness returns HTTP 503 until MongoDB is connected.
+## How It Works
 
-## GitOps and secrets
+1. **Infrastructure:** Terraform provisions the AWS VPC, EKS resources, IAM roles, ECR repositories, secrets, and EKS add-ons.
+2. **Continuous Integration:** GitHub Actions checks Terraform formatting, builds the frontend, and tests the backend.
+3. **Container Security:** Docker images are pushed to Amazon ECR and scanned. Deployment is blocked if critical vulnerabilities are detected.
+4. **GitOps:** CI updates image tags in `GitOps/app/kustomization.yaml` and commits the changes to Git.
+5. **Continuous Deployment:** Argo CD detects the new desired state and automatically syncs the workloads to EKS.
+6. **Observability:** Prometheus collects metrics, Grafana visualizes them, and Alertmanager sends notifications to Slack.
 
-Apply `GitOps/argocd/bootstrap.yaml` once to an Argo CD installation. The bootstrap application tracks the child applications and they reconcile the relay app, External Secrets Operator, and monitoring stack with pruning and self-healing enabled. Update the repository URL in the Argo CD manifests if this repository is forked or moved.
+## Technology Stack
 
-Terraform creates the Secrets Manager secret containers `cloudforge/dev/relay` and `cloudforge/dev/alerts`; it does not store secret values. Populate those secrets as JSON before syncing the workloads:
+- **Infrastructure & Containers:** AWS EKS · VPC · IAM · ECR · Terraform · Docker · Kubernetes
+- **CI/CD & GitOps:** GitHub Actions · Argo CD · Kustomize
+- **Security & Secrets:** ECR Image Scanning · AWS Secrets Manager · External Secrets Operator
+- **Monitoring & Testing:** Prometheus · Grafana · Alertmanager · Slack · k6
+- **Application:** React · Vite · Node.js · Express · Socket.IO · MongoDB
 
-- `cloudforge/dev/relay`: `MONGO_ROOT_USERNAME`, `MONGO_ROOT_PASSWORD`, `MONGO_URI`, `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET`, plus any Cloudinary configuration used by the backend. Set `MONGO_URI` to `mongodb://<username>:<url-encoded-password>@relay-db:27017/relay?authSource=admin`.
-- `cloudforge/dev/alerts`: `SLACK_API_URL`, `GRAFANA_ADMIN_USER`, and `GRAFANA_ADMIN_PASSWORD`.
+## Challenges I Faced
 
-Use strong, generated passwords and URL-encode MongoDB credentials in `MONGO_URI`. The External Secrets controller receives access only to these two secret ARNs through EKS Pod Identity. Do not commit secret values to Git.
+- **ECR Image Scanning:** The image builds produced an image index with attestations that ECR could not scan in my pipeline. I adjusted both builds using `--provenance=false` and `--sbom=false`.
+- **Critical Container Vulnerabilities:** The frontend image initially had nine critical findings. I switched the runtime to `nginxinc/nginx-unprivileged:alpine-slim` and added `apk upgrade --no-cache` to address them.
+- **Automating Image Tag Updates:** Hardcoded tags meant Argo CD would not deploy new builds automatically. I integrated Kustomize image-tag updates into CI and had to account for the risk of automated Git commits triggering the pipeline again.
+- **Alertmanager & Slack Integration:** Prometheus was firing alerts, but Slack was not receiving them. Debugging revealed an undefined `null` receiver and a missing webhook secret mount, which required inspecting operator logs, generated configurations, and Kubernetes secret volumes.
 
-The app manifests define the `cloudforge-aws-secrets` ClusterSecretStore, the `relay-secrets` and `relay-db-auth` ExternalSecrets, an encrypted gp3 StorageClass with volume retention, and ingress network policies. The Argo CD application creates the `relay` namespace. The EBS CSI managed add-on and its Pod Identity role are provisioned by Terraform. Apply the bootstrap and populate Secrets Manager before expecting workloads to become ready.
+## Platform in Action
 
-The relay and monitoring Argo CD applications retry failed syncs and skip dry runs for missing custom resources; monitoring uses server-side apply. MongoDB uses authenticated startup and readiness probes and a TCP liveness probe. The backend startup probe waits for database readiness.
+*Click any screenshot to view it at full size.*
 
-Monitoring disables scrapes of the managed EKS control-plane components and routes the Watchdog alert to a silent receiver; other alerts use Slack.
-
-## Terraform
-
-The dev environment has import blocks for the existing EKS cluster, its worker group, the `Terraform-EKS-Role`, `Terraform-EKS-Node-Role`, and `cloudforge/cloudforge-ecr`. The EKS cluster resource address and configuration remain unchanged, and its lifecycle prevents Terraform from destroying or replacing it. Review all import and infrastructure actions before any apply:
-
-```powershell
-cd Terraform/environments/dev
-terraform init
-terraform plan -var-file=terraform.tfvars
-```
-
-Do not apply a plan until the import actions are confirmed and every proposed change has been reviewed. Terraform state should use an access-controlled remote backend for team use; the checked-in environment configuration does not configure one.
-
-The GitHub Actions IAM role trusts only this repository's `master` branch and can push to the configured ECR repository and read image scan findings. By default it references the account's existing GitHub OIDC provider. If the account has no provider for `https://token.actions.githubusercontent.com`, set `create_github_oidc_provider = true` before planning. After a reviewed apply, use the `github_actions_role_arn` output as the GitHub `AWS_ROLE_ARN` secret. The VPC CNI add-on has network policy support enabled.
-
-## CI and load testing
-
-The GitHub Actions workflow runs Terraform formatting, the frontend build, and backend tests. On the default branch it builds and pushes ECR images, blocks GitOps updates on CRITICAL scan findings, warns on HIGH findings, and then updates the GitOps image tags. Configure the `AWS_ROLE_ARN` secret and `AWS_REGION` repository variable for that workflow. The default branch must be `master` for the role's trust policy to allow the deployment job.
-
-Run the staged k6 test against a deployed endpoint:
-
-```powershell
-k6 run -e BASE_URL=https://your-hostname.example k6/load.js
-```
+<table>
+  <tr>
+    <td width="50%" align="center"><strong>CI/CD Pipeline</strong><br><a href="docs/Screenshot%202026-12-03%20132641.png"><img src="docs/Screenshot%202026-12-03%20132641.png" alt="GitHub Actions build and push workflow" width="400"></a></td>
+    <td width="50%" align="center"><strong>Container Registry & Image Scanning</strong><br><a href="docs/Screenshot%202026-12-04%20175327.png"><img src="docs/Screenshot%202026-12-04%20175327.png" alt="Amazon ECR images" width="400"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><strong>GitOps Deployment</strong><br><a href="docs/Screenshot%202026-12-03%20130647.png"><img src="docs/Screenshot%202026-12-03%20130647.png" alt="Argo CD application tree" width="400"></a></td>
+    <td width="50%" align="center"><strong>Monitoring Dashboard</strong><br><a href="docs/Screenshot%202026-12-03%20130723.png"><img src="docs/Screenshot%202026-12-03%20130723.png" alt="Grafana dashboard" width="400"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><strong>Slack Alerts</strong><br><a href="docs/Screenshot%202026-12-03%20130611.png"><img src="docs/Screenshot%202026-12-03%20130611.png" alt="Slack alert notifications" width="400"></a></td>
+    <td width="50%" align="center"><strong>Load Testing</strong><br><a href="docs/Screenshot%202026-12-03%20130841.png"><img src="docs/Screenshot%202026-12-03%20130841.png" alt="k6 load test results" width="400"></a></td>
+  </tr>
+</table>
